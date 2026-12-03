@@ -739,6 +739,13 @@ class Profiles(base_class):
 
     @partial(jit, static_argnums=(0,))
     def get_Ncen(self, jz, jM):
+        if self.Zheng_HOD:
+            # Zheng et al. (2005), directly in halo mass (M_array and Mmin in Msun/h):
+            # <Ncen> = fcen/2 [1 + erf((log10 M - log10 Mmin) / (sqrt(2) sigma))]
+            log10M = jnp.log10(self.M_array[jM])
+            num = log10M - self.log10Mmin_Ncen_z[jz]
+            denom = jnp.sqrt(2) * self.siglogMstar_Ncen_z[jz]
+            return self.fcen_z[jz] * (0.5 * (1 + jax.lax.erf(num / denom)))
         log10mthresh = jnp.log10(self.Mthresh_array[jz])
         log10Mstar = jnp.log10(self.get_Mstar_Mh(jz, jM))
         num = log10mthresh - log10Mstar
@@ -748,6 +755,14 @@ class Profiles(base_class):
 
     @partial(jit, static_argnums=(0,))
     def get_Nsat(self, jz, jM):
+        if self.Zheng_HOD:
+            # <Nsat> = <Ncen>/fcen (M/Msat)^alpha exp(-Mcut/M), Msat = 1e12 h Bsat [Msun/h]
+            # (same as before, but without going through the SHMR)
+            Mval = self.M_array[jM]
+            Msat = (1e12 * self.h) * self.Bsat_Nsat_z[jz]
+            Mcut = (1e12 * self.h) * self.Bcut_Nsat_z[jz]
+            Ncen = self.get_Ncen(jz, jM) / jnp.maximum(self.fcen_z[jz], 1e-10)
+            return Ncen * ((Mval / Msat)**self.alphasat_Nsat_z[jz]) * jnp.exp(-(Mcut / Mval))
         log10mthresh = jnp.log10(self.Mthresh_array[jz])
         Mval = self.M_array[jM]
         Mh_Mthresh = self.get_Mh_Mstar(jz, jM, Mstar_array=10**log10mthresh/self.h)
